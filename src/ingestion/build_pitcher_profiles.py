@@ -40,6 +40,17 @@ for r in ["starter", "reliever"]:
 
 pd.DataFrame(cutoff_rows).to_sql("pitch_cutoffs", conn, if_exists="replace", index=False)
 
+arm = pd.read_sql("SELECT pitcher, arm_angle FROM pitches WHERE arm_angle IS NOT NULL", conn)
+arm_stats = arm.groupby("pitcher")["arm_angle"].agg(["median", "count"])
+arm_stats = arm_stats[arm_stats["count"] >= 30]
+arm_stats["median"] = arm_stats["median"].round(1)
+arm_bins = [-200, -40.05, 18.25, 30.55, 52.35, 200]
+arm_labels = ["submarine", "sidearm", "low three-quarters", "three-quarters", "over the top"]
+arm_stats["arm_slot"] = pd.cut(arm_stats["median"], bins=arm_bins, labels=arm_labels)
+
+usage["median_arm_angle"] = arm_stats["median"]
+usage["arm_slot"] = arm_stats["arm_slot"].astype(object)
+
 usage = usage.reset_index() #turns pitcher_id from row name to just a regular column(numbers rows)
 
 usage.to_sql("pitcher_profiles", conn, if_exists="replace", index=False)
