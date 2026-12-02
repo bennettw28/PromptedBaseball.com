@@ -51,6 +51,36 @@ arm_stats["arm_slot"] = pd.cut(arm_stats["median"], bins=arm_bins, labels=arm_la
 usage["median_arm_angle"] = arm_stats["median"]
 usage["arm_slot"] = arm_stats["arm_slot"].astype(object)
 
+pas = pd.read_sql("SELECT pitcher, events FROM plate_appearances", conn)
+bbs = pd.read_sql("SELECT pitcher, bb_type FROM pitches WHERE bb_type IS NOT NULL", conn)
+
+style = pd.DataFrame({
+    "pa": pas.groupby("pitcher").size(), # # of pas
+    "strikeouts": pas[pas["events"].isin(["strikeout", "strikeout_double_play"])].groupby("pitcher").size(), # # of strikeouts
+    "batted_balls": bbs.groupby("pitcher").size(), 
+    "ground_balls": bbs[bbs["bb_type"] == "ground_ball"].groupby("pitcher").size(), 
+    "fly_balls": bbs[bbs["bb_type"].isin(["fly_ball", "popup"])].groupby("pitcher").size(),
+}).fillna(0)
+
+style["k_pct"] = style["strikeouts"] / style["pa"]
+style["gb_pct"] = style["ground_balls"] / style["batted_balls"]
+style["fb_pct"] = style["fly_balls"] / style["batted_balls"]
+
+usage = usage.join(style[["pa", "batted_balls", "k_pct", "gb_pct", "fb_pct"]])
+
+style_cols = {"strikeout": ("k_pct", "pa"), "ground_ball": ("gb_pct", "batted_balls"), "fly_ball": ("fb_pct", "batted_balls")}
+
+style_cutoff_rows = []
+for name, (rate, sample) in style_cols.items():
+    usage["style_" + name] = 0
+    for r in ["starter", "reliever"]:
+        in_pool = (usage["role"] == r) & (usage[sample] >= 75)
+        cutoff = usage[in_pool][rate].quantile(0.8)
+        style_cutoff_rows.append({"role": r, "style": name, "cutoff": cutoff}) #adds a cutoff for each style to the list, for both relievers and starters
+        usage.loc[in_pool & (usage[rate] >= cutoff), "style_" + name] = 1 #sets style tag to 1 for pitchers in pool with rate above cutoff
+
+pd.DataFrame(style_cutoff_rows).to_sql("style_cutoffs", conn, if_exists="replace", index=False) #creates df out of the list then adds it to the db as an sql table
+
 usage = usage.reset_index() #turns pitcher_id from row name to just a regular column(numbers rows)
 
 usage.to_sql("pitcher_profiles", conn, if_exists="replace", index=False)
