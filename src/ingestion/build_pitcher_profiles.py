@@ -68,18 +68,29 @@ style["fb_pct"] = style["fly_balls"] / style["batted_balls"]
 
 usage = usage.join(style[["pa", "batted_balls", "k_pct", "gb_pct", "fb_pct"]])
 
+league_rates = {
+    "k_pct": style["strikeouts"].sum() / style["pa"].sum(),
+    "gb_pct": style["ground_balls"].sum() / style["batted_balls"].sum(),
+    "fb_pct": style["fly_balls"].sum() / style["batted_balls"].sum(),
+}
+
+noise_multiplier = 1
+min_sample = {"starter": 80, "reliever": 50}
+
 style_cols = {"strikeout": ("k_pct", "pa"), "ground_ball": ("gb_pct", "batted_balls"), "fly_ball": ("fb_pct", "batted_balls")}
 
 style_cutoff_rows = []
 for name, (rate, sample) in style_cols.items():
+    p = league_rates[rate]
+    usage[rate + "_adj"] = usage[rate] - noise_multiplier * (p * (1 - p) / usage[sample]) ** 0.5
     usage["style_" + name] = 0
     for r in ["starter", "reliever"]:
-        in_pool = (usage["role"] == r) & (usage[sample] >= 75)
-        cutoff = usage[in_pool][rate].quantile(0.8)
-        style_cutoff_rows.append({"role": r, "style": name, "cutoff": cutoff}) #adds a cutoff for each style to the list, for both relievers and starters
-        usage.loc[in_pool & (usage[rate] >= cutoff), "style_" + name] = 1 #sets style tag to 1 for pitchers in pool with rate above cutoff
+        in_pool = (usage["role"] == r) & (usage[sample] >= min_sample[r])
+        cutoff = usage[in_pool][rate + "_adj"].quantile(0.8)
+        style_cutoff_rows.append({"role": r, "style": name, "cutoff": cutoff})
+        usage.loc[in_pool & (usage[rate + "_adj"] >= cutoff), "style_" + name] = 1
 
-pd.DataFrame(style_cutoff_rows).to_sql("style_cutoffs", conn, if_exists="replace", index=False) #creates df out of the list then adds it to the db as an sql table
+pd.DataFrame(style_cutoff_rows).to_sql("style_cutoffs", conn, if_exists="replace", index=False)
 
 usage = usage.reset_index() #turns pitcher_id from row name to just a regular column(numbers rows)
 
