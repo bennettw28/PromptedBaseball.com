@@ -6,6 +6,10 @@ DB_PATH = "data/promptedbaseball.db"
 HAND_CODES = {"right": "R", "left": "L"}
 HAND_WORDS = {"right": "right-handed", "left": "left-handed"}
 BASE_NAMES = {"1B": "1st", "2B": "2nd", "3B": "3rd"}
+PITCH_CODES = {"fastball": "FF", "sinker": "SI", "cutter": "FC", "slider": "SL", "sweeper": "ST",
+               "curveball": "CU", "knuckle curve": "KC", "changeup": "CH", "splitter": "FS"}
+PITCH_ADJECTIVES = {"sinker": "sinkerball"}
+STYLE_COLUMNS = {"strikeout": "style_strikeout", "ground ball": "style_ground_ball", "fly ball": "style_fly_ball"}
 
 def fmt_rate(value): #puts batting average in correct format
     return f"{value:.3f}".lstrip("0")
@@ -25,9 +29,11 @@ def combo_phrase(combo): #combo is a tuple ("1B", "3B")
     return f"runners on {BASE_NAMES[combo[0]]} and {BASE_NAMES[combo[1]]}"
 
 def get_last_x_pa_by_id(player_id, x, pitcher_hand="any", game_type="any", home_away="any",
-                        outs=None, innings=None, base_combos=None):
+                        outs=None, innings=None, base_combos=None,
+                        arm_slots=None, leans_on=None, styles=None):
     conn = sqlite3.connect(DB_PATH)
     df = pd.read_sql("SELECT * FROM plate_appearances WHERE batter = ?", conn, params=(player_id,))
+    profiles = pd.read_sql("SELECT * FROM pitcher_profiles", conn)
     conn.close()
 
     if pitcher_hand != "any":
@@ -43,10 +49,10 @@ def get_last_x_pa_by_id(player_id, x, pitcher_hand="any", game_type="any", home_
     elif home_away == "away":
         df = df[df["is_home"] == 0]
 
-    if outs:
+    if outs: #only couns at bats where outs matches one of selected options
         df = df[df["outs_when_up"].isin([int(o) for o in outs])]
 
-    if innings:
+    if innings: #only couns at bats where innings matches one of selected options 
         numbers = [int(i) for i in innings if i != "extra innings"]
         inning_mask = df["inning"].isin(numbers)
         if "extra innings" in innings:
@@ -56,6 +62,21 @@ def get_last_x_pa_by_id(player_id, x, pitcher_hand="any", game_type="any", home_
     if base_combos:
         base_strings = ["_".join(combo) if combo else "empty" for combo in base_combos] #[("2B",), ("1B", "3B"), ()] becomes ["2B", "1B_3B", "empty"]
         df = df[df["bases"].isin(base_strings)]
+
+    if arm_slots:
+        df = df[df["pitcher"].isin(profiles[profiles["arm_slot"].isin(arm_slots)]["pitcher"])]
+
+    if leans_on: #sets to false for every pitch then finds out if any are true and resets it
+        leans_mask = pd.Series(False, index=profiles.index)
+        for pitch in leans_on:
+            leans_mask = leans_mask | (profiles["leans_" + PITCH_CODES[pitch]] == 1)
+        df = df[df["pitcher"].isin(profiles[leans_mask]["pitcher"])]
+
+    if styles: #same structure as above
+        styles_mask = pd.Series(False, index=profiles.index)
+        for style in styles:
+            styles_mask = styles_mask | (profiles[STYLE_COLUMNS[style]] == 1)
+        df = df[df["pitcher"].isin(profiles[styles_mask]["pitcher"])]
 
     df = df.sort_values(["game_date", "game_pk", "at_bat_number"])
     df = df.tail(x)
@@ -77,20 +98,26 @@ def get_last_x_pa_by_id(player_id, x, pitcher_hand="any", game_type="any", home_
     return hits, at_bats, avg, ops, home_runs, len(df)
 
 def get_pa_sentence(player_id, player_name, x, pitcher_hand="any", game_type="any", home_away="any",
-                    outs=None, innings=None, base_combos=None):
+                    outs=None, innings=None, base_combos=None,
+                    arm_slots=None, leans_on=None, styles=None):
     hits, at_bats, avg, ops, home_runs, actual_x = get_last_x_pa_by_id(
-        player_id, x, pitcher_hand, game_type, home_away, outs, innings, base_combos
+        player_id, x, pitcher_hand, game_type, home_away, outs, innings, base_combos,
+        arm_slots, leans_on, styles
     )
-
-    if actual_x == 0:
-        return f"{player_name} has no plate appearances."
-
-    stats_phrase = f"a {fmt_rate(avg)} AVG, {fmt_rate(ops)} OPS"
 
     conditions = []
 
+    pitcher_parts = []
     if pitcher_hand != "any":
-        conditions.append(f"against {HAND_WORDS[pitcher_hand]} pitchers")
+        pitcher_parts.append(HAND_WORDS[pitcher_hand])
+    if arm_slots:
+        pitcher_parts.append(" or ".join(arm_slots))
+    if leans_on:
+        pitcher_parts.append(" or ".join(PITCH_ADJECTIVES.get(p, p) for p in leans_on))
+    if styles:
+        pitcher_parts.append(" or ".join(styles))
+    if pitcher_parts:
+        conditions.append("against " + " ".join(pitcher_parts) + " pitchers")
 
     if game_type == "regular season":
         conditions.append("in the regular season")
@@ -122,6 +149,11 @@ def get_pa_sentence(player_id, player_name, x, pitcher_hand="any", game_type="an
         conditions.append("with " + " or ".join(combo_phrase(combo) for combo in base_combos))
 
     conditions_phrase = " " + join_words(conditions) if conditions else ""
+
+    if actual_x == 0:
+        return f"{player_name} has no plate appearances{conditions_phrase}."
+
+    stats_phrase = f"a {fmt_rate(avg)} AVG, {fmt_rate(ops)} OPS"
 
     if actual_x == 1:
         return f"{player_name} has {stats_phrase} in his last plate appearance{conditions_phrase}."
