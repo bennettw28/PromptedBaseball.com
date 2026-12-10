@@ -57,6 +57,14 @@ def get_batter_list():
 
     return df[['batter', 'name_first', 'name_last', 'team']]
 
+def get_switch_hitters():
+    conn = sqlite3.connect("data/promptedbaseball.db")
+    df = pd.read_sql("SELECT batter, stand, COUNT(*) AS n FROM plate_appearances GROUP BY batter, stand", conn)
+    conn.close()
+    sides = df.pivot(index="batter", columns="stand", values="n").fillna(0)
+    share = sides.min(axis=1) / sides.sum(axis=1)
+    return set(share[share >= 0.05].index)
+
 if __name__ == "__main__":
     hits, at_bats, avg, ops, home_runs, actual_x = get_last_x_games_by_id(514888, 10)
     print(f"{hits} for {at_bats} ({avg}) with a {ops} OPS and {home_runs} home runs in his last {actual_x} games")

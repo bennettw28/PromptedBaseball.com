@@ -1,6 +1,6 @@
 import streamlit as st
 from src.queries.pitcher_stats import get_pitcher_list, get_last_x_outings_by_id
-from src.queries.batter_stats import get_batter_list, get_last_x_games_by_id
+from src.queries.batter_stats import get_batter_list, get_last_x_games_by_id, get_switch_hitters
 
 st.set_page_config(page_title="PromptedBaseball", layout="wide")
 import unicodedata
@@ -12,13 +12,13 @@ def fmt_rate(x): #Formats Stats
     return f"{x:.3f}".lstrip("0")
 
 HITTER_STATS = ["AVG", "OPS", "HR", "H/AB"]
-ARM_SLOTS = ["any", "over the top", "high three-quarters", "three-quarters", "sidearm", "submarine"]
-PITCH_MIX = ["any", "fastball", "sinker", "changeup", "splitter"]
-PITCHER_STYLES = ["any", "ground ball", "strikeout", "fly ball"]
+ARM_SLOTS = ["submarine", "sidearm", "low three-quarters", "three-quarters", "over the top"]
+LEANS_ON = ["4-seam fastball", "sinker", "cutter", "slider", "sweeper", "curveball", "knuckle curve", "changeup", "splitter"]
+PITCHER_STYLES = ["strikeout", "ground ball", "fly ball"]
 HANDS = ["any", "right", "left"]
-OUTS_OPTIONS = ["any outs", "0 outs", "1 out", "2 outs"]
-INNING_OPTIONS = ["any inning"] + [str(i) for i in range(1, 10)] + ["extra innings"]
-COUNT_OPTIONS = ["any count"] + [f"{b}-{s}" for b in range(4) for s in range(3)]
+OUTS_OPTIONS = ["0", "1", "2"]
+INNING_OPTIONS = [str(i) for i in range(1, 10)] + ["extra innings"]
+COUNT_OPTIONS = [f"{b}-{s}" for s in range(3) for b in range(4)]
 BASE_ORDER = ["1B", "2B", "3B"]
 BASE_NAMES = {"1B": "1st", "2B": "2nd", "3B": "3rd"}
 DEFAULT_HITTER = "Nico Hoerner (CHC)"
@@ -71,6 +71,9 @@ def load_pitchers():
         axis=1 #Axis =1 tells the function to work across each row not each column
     ) # the 0 and one turn the name from Webb, Logan to Logan Webb, with the , as the split
     return df
+@st.cache_data
+def load_switch_hitters():
+    return get_switch_hitters()
 
 @st.cache_data 
 def load_batters():
@@ -83,6 +86,7 @@ def load_batters():
 
 pitchers = load_pitchers()
 batters = load_batters()
+switch_hitters = load_switch_hitters()
 
 #everything above this just grabs the pitchers/batters lists from the functions get_pitcher_list() and formats to be First Last
 
@@ -125,19 +129,22 @@ with tab1:
             st.button("Get stats", type="primary", key="hitter_get_stats")
 
         row1_left, row1_right = st.columns(2)
-        row2_left, row2_right = st.columns(2)
 
         with row1_left:
             with st.container(border=True):
                 st.subheader("1. Who")
                 batter_side = st.radio("Batter side", ["Hitter", "Hitting team"], horizontal=True, label_visibility="collapsed")
+                batter_hand = "any"
                 if batter_side == "Hitter":
                     hitter_names = sorted(batters['display_name'])
                     default_index = hitter_names.index(DEFAULT_HITTER) if DEFAULT_HITTER in hitter_names else 0
                     selected_name = st.selectbox("Hitter", hitter_names, index=default_index, label_visibility="collapsed")
+                    batter_id = batters[batters['display_name'] == selected_name]['batter'].iloc[0]
+                    if batter_id in switch_hitters:
+                        batter_hand = st.selectbox("Batter handedness", HANDS)
                 else:
                     selected_name = st.selectbox("Hitting team", sorted(batters['team'].unique()), label_visibility="collapsed")
-                batter_hand = st.selectbox("Batter handedness", HANDS)
+                    batter_hand = st.selectbox("Batter handedness", HANDS)
 
         with row1_right:
             with st.container(border=True):
@@ -150,16 +157,16 @@ with tab1:
                 stat_cols[-2].button("+ Add", on_click=add_stat)
                 num_pa = st.number_input("Last plate appearances", min_value=1, value=40)
 
-        with row2_left:
-            with st.container(border=True):
-                st.subheader("3. Game situation")
-                s1, s2, s3 = st.columns(3)
-                outs = s1.selectbox("Outs", OUTS_OPTIONS, index=OUTS_OPTIONS.index("2 outs"))
-                inning = s2.selectbox("Inning", INNING_OPTIONS)
-                count = s3.selectbox("Count", COUNT_OPTIONS)
+        with st.container(border=True):
+            st.subheader("3. Game situation")
+            season_type = st.radio("Season type", ["Regular season", "Playoffs"], horizontal=True)
+            st.divider()
 
+            bases_col, situation_col = st.columns([1.3, 1], gap="large")
+
+            with bases_col:
                 st.markdown("**Runners on base**")
-                diamond_col, combo_col = st.columns([1.2, 1.5])
+                diamond_col, combo_col = st.columns([1.2, 1])
                 with diamond_col:
                     top = st.columns(3)
                     mid = st.columns(3)
@@ -176,24 +183,32 @@ with tab1:
                     bot[1].button("Home", key="base_home", disabled=True, use_container_width=True)
                     st.button("Add combination", on_click=add_combo)
                 with combo_col:
-                    combo_cols = st.columns(2)
+                    st.caption("Selected")
                     for i, combo in enumerate(st.session_state.base_combos):
-                        combo_cols[i % 2].button(f"{combo_label(combo)} ✕", key=f"combo_{i}", on_click=remove_combo, args=(i,), use_container_width=True)
+                        st.button(f"{combo_label(combo)} ✕", key=f"combo_{i}", on_click=remove_combo, args=(i,), use_container_width=True)
 
-        with row2_right:
-            with st.container(border=True):
-                st.subheader("4. Pitcher faced")
-                pitcher_side = st.radio("Pitcher side", ["Pitcher", "Pitching team"], horizontal=True, label_visibility="collapsed")
-                if pitcher_side == "Pitcher":
-                    opponent = st.selectbox("Opposing pitcher", ["Any pitcher"] + sorted(pitchers['display_name']), label_visibility="collapsed")
-                else:
-                    opponent = st.selectbox("Opposing team", ["Any team"] + sorted(pitchers['team'].unique()), label_visibility="collapsed")
-                q1, q2 = st.columns(2)
-                arm_slot = q1.selectbox("Arm slot", ARM_SLOTS, index=ARM_SLOTS.index("sidearm"))
-                pitch_mix = q2.selectbox("Pitch mix", PITCH_MIX, index=PITCH_MIX.index("sinker"))
-                pitcher_style = q1.selectbox("Style", PITCHER_STYLES, index=PITCHER_STYLES.index("ground ball"))
-                pitcher_hand = q2.selectbox("Pitcher handedness", HANDS, index=HANDS.index("right"))
+            with situation_col:
+                outs = st.pills("Outs", OUTS_OPTIONS, selection_mode="multi", default=["2"])
+                inning = st.pills("Inning", INNING_OPTIONS, selection_mode="multi")
+                count_top = st.pills("Count", COUNT_OPTIONS[:6], selection_mode="multi", key="count_top")
+                count_bottom = st.pills("Count bottom", COUNT_OPTIONS[6:], selection_mode="multi", key="count_bottom", label_visibility="collapsed")
+                count = count_top + count_bottom
 
+        with st.container(border=True):
+            st.subheader("4. Pitcher faced")
+            pitcher_side = st.radio("Pitcher side", ["Pitcher", "Pitching team"], horizontal=True, label_visibility="collapsed")
+            if pitcher_side == "Pitcher":
+                opponents = st.multiselect("Opposing pitchers", sorted(pitchers['display_name']), placeholder="Any pitcher", label_visibility="collapsed")
+            else:
+                opponent = st.selectbox("Opposing team", ["Any team"] + sorted(pitchers['team'].unique()), label_visibility="collapsed")
+                f1, f2 = st.columns(2, gap="large")
+                arm_slots = f1.pills("Arm slot", ARM_SLOTS, selection_mode="multi", default=["sidearm"])
+                styles = f1.pills("Style", PITCHER_STYLES, selection_mode="multi", default=["ground ball"])
+                pitcher_hand = f1.selectbox("Pitcher handedness", HANDS, index=HANDS.index("right"))
+                leans_1 = f2.pills("Leans on", LEANS_ON[:3], selection_mode="multi", default=["sinker"], key="leans_1")
+                leans_2 = f2.pills("Leans on 2", LEANS_ON[3:6], selection_mode="multi", key="leans_2", label_visibility="collapsed")
+                leans_3 = f2.pills("Leans on 3", LEANS_ON[6:], selection_mode="multi", key="leans_3", label_visibility="collapsed")
+                leans_on = leans_1 + leans_2 + leans_3
 with tab2:
     st.header("Coming Soon")
     st.write("More features on the way.")

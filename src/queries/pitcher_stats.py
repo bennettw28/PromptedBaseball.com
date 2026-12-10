@@ -4,6 +4,7 @@ import pandas as pd
 
 def innings_to_outs(ip):
     # innings pitched like 6.2 means 6 innings + 2 outs, not 6.2 decimal
+    ip = float(ip)
     whole = int(ip)
     partial = round((ip - whole) * 10)
     return whole * 3 + partial
