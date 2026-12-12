@@ -6,7 +6,7 @@ DB_PATH = "data/promptedbaseball.db"
 HAND_CODES = {"right": "R", "left": "L"}
 HAND_WORDS = {"right": "right-handed", "left": "left-handed"}
 BASE_NAMES = {"1B": "1st", "2B": "2nd", "3B": "3rd"}
-PITCH_CODES = {"fastball": "FF", "sinker": "SI", "cutter": "FC", "slider": "SL", "sweeper": "ST",
+PITCH_CODES = {"4-seam fastball": "FF", "sinker": "SI", "cutter": "FC", "slider": "SL", "sweeper": "ST",
                "curveball": "CU", "knuckle curve": "KC", "changeup": "CH", "splitter": "FS"}
 PITCH_ADJECTIVES = {"sinker": "sinkerball"}
 STYLE_COLUMNS = {"strikeout": "style_strikeout", "ground ball": "style_ground_ball", "fly ball": "style_fly_ball"}

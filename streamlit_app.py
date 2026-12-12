@@ -1,6 +1,7 @@
 import streamlit as st
 from src.queries.pitcher_stats import get_pitcher_list, get_last_x_outings_by_id
 from src.queries.batter_stats import get_batter_list, get_last_x_games_by_id, get_switch_hitters
+from src.queries.plate_appearance_stats import get_pa_sentence
 
 st.set_page_config(page_title="PromptedBaseball", layout="wide")
 import unicodedata
@@ -122,11 +123,7 @@ with tab1:
                 else:
                     st.markdown(f"### {selected_name} is {wins}-{losses} with a {era} ERA in his last {actual_outings} outings.")
     else:
-        with st.container(border=True):
-            st.caption("RESULT")
-            st.markdown(f"### {HARDCODED_SENTENCE}")
-            st.caption("Sample sentence. The numbers are placeholders until the backend is built.")
-            st.button("Get stats", type="primary", key="hitter_get_stats")
+        result_box = st.container(border=True)
 
         row1_left, row1_right = st.columns(2)
 
@@ -197,6 +194,10 @@ with tab1:
         with st.container(border=True):
             st.subheader("4. Pitcher faced")
             pitcher_side = st.radio("Pitcher side", ["Pitcher", "Pitching team"], horizontal=True, label_visibility="collapsed")
+            arm_slots = []
+            styles = []
+            leans_on = []
+            pitcher_hand = "any"
             if pitcher_side == "Pitcher":
                 opponents = st.multiselect("Opposing pitchers", sorted(pitchers['display_name']), placeholder="Any pitcher", label_visibility="collapsed")
             else:
@@ -209,6 +210,25 @@ with tab1:
                 leans_2 = f2.pills("Leans on 2", LEANS_ON[3:6], selection_mode="multi", key="leans_2", label_visibility="collapsed")
                 leans_3 = f2.pills("Leans on 3", LEANS_ON[6:], selection_mode="multi", key="leans_3", label_visibility="collapsed")
                 leans_on = leans_1 + leans_2 + leans_3
+        with result_box:
+            st.caption("RESULT")
+            if st.button("Get stats", type="primary", key="hitter_get_stats"):
+                if batter_side != "Hitter":
+                    st.markdown("Hitting team stats are not connected yet.")
+                else:
+                    player_id = batters[batters['display_name'] == selected_name]['batter'].iloc[0]
+                    sentence = get_pa_sentence(
+                        int(player_id), selected_name, num_pa,
+                        pitcher_hand=pitcher_hand,
+                        game_type=season_type.lower(),
+                        outs=outs,
+                        innings=inning,
+                        base_combos=st.session_state.base_combos,
+                        arm_slots=arm_slots,
+                        leans_on=leans_on,
+                        styles=styles,
+                    )
+                    st.markdown(f"### {sentence}")
 with tab2:
     st.header("Coming Soon")
     st.write("More features on the way.")
