@@ -131,7 +131,7 @@ with tab1:
         row1_left, row1_right = st.columns(2)
 
         with row1_left:
-            with st.container(border=True):
+            with st.container(border=True, height=300):
                 st.subheader("1. Who")
                 batter_side = st.radio("Batter side", ["Hitter", "Hitting team"], horizontal=True, label_visibility="collapsed")
                 batter_hand = "any"
@@ -147,7 +147,7 @@ with tab1:
                     batter_hand = st.selectbox("Batter handedness", HANDS)
 
         with row1_right:
-            with st.container(border=True):
+            with st.container(border=True, height=300):
                 st.subheader("2. What to show")
                 st.markdown("**Stats**")
                 stat_cols = st.columns([1.6, 0.6] * len(st.session_state.stat_ids) + [1.2, 1], vertical_alignment="center")
