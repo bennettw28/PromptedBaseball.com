@@ -12,7 +12,7 @@ def strip_accents(text): #Takes accents off of names
 def fmt_rate(x): #Formats Stats
     return f"{x:.3f}".lstrip("0")
 
-HITTER_STATS = ["AVG", "OPS", "HR", "H/AB"]
+HITTER_STATS = ["AVG", "HR"]
 ARM_SLOTS = ["submarine", "sidearm", "low three-quarters", "three-quarters", "over the top"]
 LEANS_ON = ["4-seam fastball", "sinker", "cutter", "slider", "sweeper", "curveball", "knuckle curve", "changeup", "splitter"]
 PITCHER_STYLES = ["strikeout", "ground ball", "fly ball"]
@@ -26,10 +26,9 @@ DEFAULT_HITTER = "Nico Hoerner (CHC)"
 HARDCODED_SENTENCE = "Nico Hoerner (CHC) has a .318 AVG, .861 OPS in his last 40 plate appearances against right-handed sidearm sinkerball ground ball pitchers with runners in scoring position and 2 outs."
 
 if "stat_ids" not in st.session_state:
-    st.session_state.stat_ids = [0, 1]
-    st.session_state.next_stat_id = 2
+    st.session_state.stat_ids = [0]
+    st.session_state.next_stat_id = 1
     st.session_state["stat_0"] = "AVG"
-    st.session_state["stat_1"] = "OPS"
 
 if "base_combos" not in st.session_state:
     st.session_state.base_pending = []
@@ -147,6 +146,7 @@ with tab1:
             with st.container(border=True, height=300):
                 st.subheader("2. What to show")
                 st.markdown("**Stats**")
+                st.caption("OPS and H/AB always show. Add more below.")
                 stat_cols = st.columns([1.6, 0.6] * len(st.session_state.stat_ids) + [1.2, 1], vertical_alignment="center")
                 for i, stat_id in enumerate(st.session_state.stat_ids):
                     stat_cols[2 * i].selectbox("Stat", HITTER_STATS, key=f"stat_{stat_id}", label_visibility="collapsed")
@@ -217,6 +217,7 @@ with tab1:
                     st.markdown("Hitting team stats are not connected yet.")
                 else:
                     player_id = batters[batters['display_name'] == selected_name]['batter'].iloc[0]
+                    stats = [st.session_state[f"stat_{i}"] for i in st.session_state.stat_ids]
                     sentence = get_pa_sentence(
                         int(player_id), selected_name, num_pa,
                         pitcher_hand=pitcher_hand,
@@ -227,6 +228,7 @@ with tab1:
                         arm_slots=arm_slots,
                         leans_on=leans_on,
                         styles=styles,
+                        stats=stats,
                     )
                     st.markdown(f"### {sentence}")
 with tab2:

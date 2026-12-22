@@ -99,7 +99,7 @@ def get_last_x_pa_by_id(player_id, x, pitcher_hand="any", game_type="any", home_
 
 def get_pa_sentence(player_id, player_name, x, pitcher_hand="any", game_type="any", home_away="any",
                     outs=None, innings=None, base_combos=None,
-                    arm_slots=None, leans_on=None, styles=None):
+                    arm_slots=None, leans_on=None, styles=None, stats=None):
     hits, at_bats, avg, ops, home_runs, actual_x = get_last_x_pa_by_id(
         player_id, x, pitcher_hand, game_type, home_away, outs, innings, base_combos,
         arm_slots, leans_on, styles
@@ -153,7 +153,14 @@ def get_pa_sentence(player_id, player_name, x, pitcher_hand="any", game_type="an
     if actual_x == 0:
         return f"{player_name} has no plate appearances{conditions_phrase}."
 
-    stats_phrase = f"a {fmt_rate(avg)} AVG, {fmt_rate(ops)} OPS"
+    stat_values = {
+        "AVG": f"{fmt_rate(avg)} AVG",
+        "OPS": f"{fmt_rate(ops)} OPS",
+        "HR": f"{home_runs} HR",
+        "H/AB": f"{hits}-for-{at_bats}",
+    }
+    chosen = list(dict.fromkeys(["OPS", "H/AB"] + (stats or [])))
+    stats_phrase = "a " + ", ".join(stat_values[s] for s in chosen)
 
     if actual_x == 1:
         return f"{player_name} has {stats_phrase} in his last plate appearance{conditions_phrase}."
