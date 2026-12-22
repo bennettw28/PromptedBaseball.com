@@ -198,6 +198,8 @@ with tab1:
             styles = []
             leans_on = []
             pitcher_hand = "any"
+            opponents = []
+            opponent = "Any team"
             if pitcher_side == "Pitcher":
                 opponents = st.multiselect("Opposing pitchers", sorted(pitchers['display_name']), placeholder="Any pitcher", label_visibility="collapsed")
             else:
@@ -213,24 +215,34 @@ with tab1:
         with result_box:
             st.caption("RESULT")
             if st.button("Get stats", type="primary", key="hitter_get_stats"):
-                if batter_side != "Hitter":
-                    st.markdown("Hitting team stats are not connected yet.")
+                if batter_side == "Hitter":
+                    player_id = int(batters[batters['display_name'] == selected_name]['batter'].iloc[0])
+                    hitting_team = None
                 else:
-                    player_id = batters[batters['display_name'] == selected_name]['batter'].iloc[0]
-                    stats = [st.session_state[f"stat_{i}"] for i in st.session_state.stat_ids]
-                    sentence = get_pa_sentence(
-                        int(player_id), selected_name, num_pa,
-                        pitcher_hand=pitcher_hand,
-                        game_type=season_type.lower(),
-                        outs=outs,
-                        innings=inning,
-                        base_combos=st.session_state.base_combos,
-                        arm_slots=arm_slots,
-                        leans_on=leans_on,
-                        styles=styles,
-                        stats=stats,
-                    )
-                    st.markdown(f"### {sentence}")
+                    player_id = None
+                    hitting_team = selected_name
+                stats = [st.session_state[f"stat_{i}"] for i in st.session_state.stat_ids]
+                pitcher_ids = [int(p) for p in pitchers[pitchers['display_name'].isin(opponents)]['pitcher']]
+                pitching_team = None if opponent == "Any team" else opponent
+                sentence = get_pa_sentence(
+                    player_id, selected_name, num_pa,
+                    pitcher_hand=pitcher_hand,
+                    game_type=season_type.lower(),
+                    outs=outs,
+                    innings=inning,
+                    base_combos=st.session_state.base_combos,
+                    arm_slots=arm_slots,
+                    leans_on=leans_on,
+                    styles=styles,
+                    stats=stats,
+                    batter_hand=batter_hand,
+                    pitcher_ids=pitcher_ids,
+                    pitcher_names=opponents,
+                    pitching_team=pitching_team,
+                    hitting_team=hitting_team,
+                    counts=count,
+                )
+                st.markdown(f"### {sentence}")
 with tab2:
     st.header("Coming Soon")
     st.write("More features on the way.")
