@@ -4,6 +4,8 @@ import pandas as pd
 import sqlite3
 import requests
 import time
+import subprocess
+import sys
 
 def get_json(url, params):
     for attempt in range(3):
@@ -27,6 +29,11 @@ conn.execute("DELETE FROM pitches WHERE game_date = ?", (target_date_str,))
 pitch_data.to_sql("pitches", conn, if_exists="append", index=False)
 conn.commit()
 print(f"updated pitches for {target_date_str}: {len(pitch_data)} rows")
+
+subprocess.run([sys.executable, "src/ingestion/build_plate_appearances.py"]) # this sequence causes the python command to run, sys.executable means its the same python running this file 
+
+if date.today().day == 1: #profiles build on the first of each month
+    subprocess.run([sys.executable, "src/ingestion/build_pitcher_profiles.py"])
 
 pitcher_ids = pd.read_sql("SELECT DISTINCT pitcher FROM pitches", conn)['pitcher'].tolist()
 conn.execute("DROP TABLE IF EXISTS game_logs")
