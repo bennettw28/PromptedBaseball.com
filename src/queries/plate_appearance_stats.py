@@ -72,9 +72,8 @@ def get_last_x_pa_by_id(player_id, x, pitcher_hand="any", game_type="any", home_
             inning_mask = inning_mask | (df["inning"] >= 10)
         df = df[inning_mask]
 
-    if counts: #I need to ask what this does im confused
-        wanted = set(counts)
-        df = df[df["counts"].apply(lambda seen: bool(wanted & set(seen.split(","))))]
+    if counts:
+        df = df[df["final_count"].isin(counts)]
 
     if base_combos:
         base_strings = ["_".join(combo) if combo else "empty" for combo in base_combos] #[("2B",), ("1B", "3B"), ()] becomes ["2B", "1B_3B", "empty"]
@@ -132,8 +131,8 @@ def get_pa_sentence(player_id, player_name, x, pitcher_hand="any", game_type="an
 
     if counts:
         sorted_counts = sorted(counts, key=lambda c: (c[2], c[0]))
-        conditions.append("that reached a " + " or ".join(sorted_counts) + " count") # i am not sure my code is right i want to make sure it only counts at bats that ended in that count not any at bat that was at one point in that count.
-
+        conditions.append("that ended in a " + " or ".join(sorted_counts) + " count")
+        
     if batter_hand != "any":  #adds sentence structure for Lindor batting left-handed
         conditions.append(f"batting {batter_hand}-handed")  
 

@@ -8,18 +8,15 @@ pitches = pd.read_sql("SELECT * FROM pitches", conn)
 
 pitches = pitches.sort_values(["game_date", "game_pk", "at_bat_number", "pitch_number"])
 
-pitches["count"] = pitches["balls"].astype(int).astype(str) + "-" + pitches["strikes"].astype(int).astype(str) #sets count column in pitches as balls-strikes
-counts_seen = pitches.drop_duplicates(["game_pk", "at_bat_number", "count"]).groupby(["game_pk", "at_bat_number"])["count"].agg(",".join).rename("counts")
-
 last_pitch = pitches.groupby(["game_pk", "at_bat_number"]).tail(1)
 
 pa = last_pitch.copy()
 pa["pitches_in_pa"] = pa["pitch_number"]
-pa = pa.join(counts_seen, on=["game_pk", "at_bat_number"]) #merges so that the plate appearance keeps track of the counts seen 
+pa["final_count"] = pa["balls"].astype(int).astype(str) + "-" + pa["strikes"].astype(int).astype(str)
 
 pa = pa[["game_pk", "at_bat_number", "game_date", "game_type", "batter", "pitcher", "stand", "p_throws",
          "home_team", "away_team", "inning", "inning_topbot", "outs_when_up", "on_1b", "on_2b", "on_3b",
-         "home_score", "away_score", "events", "pitches_in_pa", "pitch_type", "release_speed", "counts"]]
+         "home_score", "away_score", "events", "pitches_in_pa", "pitch_type", "release_speed", "final_count"]]
 
 pa = pa.rename(columns={"pitch_type": "final_pitch_type", "release_speed": "final_pitch_mph"})
 
