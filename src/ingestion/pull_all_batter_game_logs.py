@@ -12,7 +12,6 @@ os.makedirs("data/raw/batter_game_logs", exist_ok=True)
 for player_id in batter_ids:
     url = f"https://statsapi.mlb.com/api/v1/people/{player_id}/stats"
     params = {"stats": "gameLog", "group": "hitting", "season": 2026}
-
     response = requests.get(url, params=params)
     data = response.json()
 

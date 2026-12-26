@@ -1,5 +1,5 @@
 import streamlit as st
-from src.queries.pitcher_stats import get_pitcher_list, get_last_x_outings_by_id
+from src.queries.pitcher_stats import get_pitcher_list
 from src.queries.batter_stats import get_batter_list, get_last_x_games_by_id, get_switch_hitters
 from src.queries.plate_appearance_stats import get_pa_sentence
 
@@ -16,6 +16,9 @@ HITTER_STATS = ["AVG", "HR"]
 ARM_SLOTS = ["submarine", "sidearm", "low three-quarters", "three-quarters", "over the top"]
 LEANS_ON = ["4-seam fastball", "sinker", "cutter", "slider", "sweeper", "curveball", "knuckle curve", "changeup", "splitter"]
 PITCHER_STYLES = ["strikeout", "ground ball", "fly ball"]
+SPRAY_OPTIONS = ["pull", "oppo"]
+BATTED_BALL_OPTIONS = ["ground ball", "line drive", "fly ball"]
+APPROACH_OPTIONS = ["patient", "chase"]
 HANDS = ["any", "right", "left"]
 OUTS_OPTIONS = ["0", "1", "2"]
 INNING_OPTIONS = [str(i) for i in range(1, 10)] + ["extra innings"]
@@ -23,7 +26,8 @@ COUNT_OPTIONS = [f"{b}-{s}" for s in range(3) for b in range(4)]
 BASE_ORDER = ["1B", "2B", "3B"]
 BASE_NAMES = {"1B": "1st", "2B": "2nd", "3B": "3rd"}
 DEFAULT_HITTER = "Nico Hoerner (CHC)"
-HARDCODED_SENTENCE = "Nico Hoerner (CHC) has a .318 AVG, .861 OPS in his last 40 plate appearances against right-handed sidearm sinkerball ground ball pitchers with runners in scoring position and 2 outs."
+DEFAULT_PITCHER = "Chris Bassitt (BAL)"
+PITCHER_SAMPLE_SENTENCE = "Chris Bassitt (BAL) has allowed a .648 OPS, 8-for-35, .229 AVG in his last 40 batters faced against left-handed pull fly ball hitters with runners in scoring position and 2 outs."
 
 if "stat_ids" not in st.session_state:
     st.session_state.stat_ids = [0]
@@ -63,6 +67,57 @@ def combo_label(combo):
         return "bases loaded"
     return " & ".join(BASE_NAMES[b] for b in combo)
 
+def what_to_show_card(window_label, default_window):
+    with st.container(border=True, height=300):
+        st.subheader("2. What to show")
+        st.markdown("**Stats**")
+        st.caption("OPS and H/AB always show. Add more below.")
+        stat_cols = st.columns([1.6, 0.6] * len(st.session_state.stat_ids) + [1.2, 1], vertical_alignment="center")
+        for i, stat_id in enumerate(st.session_state.stat_ids):
+            stat_cols[2 * i].selectbox("Stat", HITTER_STATS, key=f"stat_{stat_id}", label_visibility="collapsed")
+            stat_cols[2 * i + 1].button("✕", key=f"remove_{stat_id}", on_click=remove_stat, args=(stat_id,))
+        stat_cols[-2].button("+ Add", on_click=add_stat)
+        return st.number_input(window_label, min_value=1, value=default_window)
+
+def game_situation_card():
+    with st.container(border=True):
+        st.subheader("3. Game situation")
+        season_type = st.radio("Season type", ["Regular season", "Playoffs"], horizontal=True)
+        st.divider()
+
+        bases_col, situation_col = st.columns([1.3, 1], gap="large")
+
+        with bases_col:
+            st.markdown("**Runners on base**")
+            diamond_col, combo_col = st.columns([1.2, 1])
+            with diamond_col:
+                top = st.columns(3)
+                mid = st.columns(3)
+                bot = st.columns(3)
+                for col, base in ((top[1], "2B"), (mid[0], "3B"), (mid[2], "1B")):
+                    col.button(
+                        BASE_NAMES[base],
+                        key=f"base_{base}",
+                        type="primary" if base in st.session_state.base_pending else "secondary",
+                        on_click=toggle_base,
+                        args=(base,),
+                        use_container_width=True
+                    )
+                bot[1].button("Home", key="base_home", disabled=True, use_container_width=True)
+                st.button("Add combination", on_click=add_combo)
+            with combo_col:
+                st.caption("Selected")
+                for i, combo in enumerate(st.session_state.base_combos):
+                    st.button(f"{combo_label(combo)} ✕", key=f"combo_{i}", on_click=remove_combo, args=(i,), use_container_width=True)
+
+        with situation_col:
+            outs = st.pills("Outs", OUTS_OPTIONS, selection_mode="multi", default=["2"])
+            inning = st.pills("Inning", INNING_OPTIONS, selection_mode="multi")
+            count_top = st.pills("Count", COUNT_OPTIONS[:6], selection_mode="multi", key="count_top")
+            count_bottom = st.pills("Count bottom", COUNT_OPTIONS[6:], selection_mode="multi", key="count_bottom", label_visibility="collapsed")
+            count = count_top + count_bottom
+    return season_type, outs, inning, count
+
 @st.cache_data #this remembers the batters and pitchers list so it doesnt need to re run every click
 def load_pitchers(): 
     df = get_pitcher_list()
@@ -99,28 +154,51 @@ with tab1:
 
     if player_type == "Pitcher":
         result_box = st.container(border=True)
-        left, right = st.columns(2)
 
-        with left:
-            with st.container(border=True):
+        row1_left, row1_right = st.columns(2)
+
+        with row1_left:
+            with st.container(border=True, height=300):
                 st.subheader("1. Who")
-                selected_name = st.selectbox("Pitcher", sorted(pitchers['display_name']), label_visibility="collapsed")
+                pitcher_who_side = st.radio("Pitcher or team", ["Pitcher", "Pitching team"], horizontal=True, label_visibility="collapsed")
+                pitcher_hand = "any"
+                if pitcher_who_side == "Pitcher":
+                    pitcher_names = sorted(pitchers['display_name'])
+                    default_index = pitcher_names.index(DEFAULT_PITCHER) if DEFAULT_PITCHER in pitcher_names else 0
+                    selected_name = st.selectbox("Pitcher", pitcher_names, index=default_index, label_visibility="collapsed")
+                else:
+                    selected_name = st.selectbox("Pitching team", sorted(pitchers['team'].unique()), label_visibility="collapsed")
+                    pitcher_hand = st.selectbox("Pitcher handedness", HANDS)
 
-        with right:
-            with st.container(border=True):
-                st.subheader("2. Window")
-                num_outings = st.number_input("Number of Outings", min_value=1, value=10)
+        with row1_right:
+            num_batters = what_to_show_card("Last batters faced", 40)
+
+        season_type, outs, inning, count = game_situation_card()
+
+        with st.container(border=True):
+            st.subheader("4. Batter faced")
+            batter_faced_side = st.radio("Batter faced side", ["Batter", "Batting team"], horizontal=True, label_visibility="collapsed")
+            faced_batters = []
+            faced_team = "Any team"
+            spray = []
+            batted_ball = []
+            approach = []
+            faced_hand = "any"
+            if batter_faced_side == "Batter":
+                faced_batters = st.multiselect("Opposing batters", sorted(batters['display_name']), placeholder="Any batter", label_visibility="collapsed")
+            else:
+                faced_team = st.selectbox("Opposing batting team", ["Any team"] + sorted(batters['team'].unique()), label_visibility="collapsed")
+                f1, f2 = st.columns(2, gap="large")
+                spray = f1.pills("Spray", SPRAY_OPTIONS, selection_mode="multi", default=["pull"])
+                batted_ball = f1.pills("Batted ball", BATTED_BALL_OPTIONS, selection_mode="multi", default=["fly ball"])
+                approach = f2.pills("Approach", APPROACH_OPTIONS, selection_mode="multi")
+                faced_hand = f2.selectbox("Batter handedness", HANDS, index=HANDS.index("left"))
 
         with result_box:
             st.caption("RESULT")
-            if st.button("Get stats", type="primary", key="pitcher_get_stats"):
-                player_id = pitchers[pitchers['display_name'] == selected_name]['pitcher'].iloc[0] # first it checks weather every row is equal to Logan Webb (SFG)
-                #Pitchers[] keeps only true rows, ['pitcher'] narrows it to just the player id, and iloc[0] unwraps it
-                wins, losses, era, actual_outings = get_last_x_outings_by_id(player_id, num_outings)
-                if actual_outings == 1:
-                    st.markdown(f"### {selected_name} is {wins}-{losses} with a {era} ERA in his last outing.")
-                else:
-                    st.markdown(f"### {selected_name} is {wins}-{losses} with a {era} ERA in his last {actual_outings} outings.")
+            st.markdown(f"### {PITCHER_SAMPLE_SENTENCE}")
+            st.caption("Sample sentence. The numbers are placeholders until the backend is built.")
+            st.button("Get stats", type="primary", key="pitcher_get_stats")
     else:
         result_box = st.container(border=True)
 
@@ -143,53 +221,9 @@ with tab1:
                     batter_hand = st.selectbox("Batter handedness", HANDS)
 
         with row1_right:
-            with st.container(border=True, height=300):
-                st.subheader("2. What to show")
-                st.markdown("**Stats**")
-                st.caption("OPS and H/AB always show. Add more below.")
-                stat_cols = st.columns([1.6, 0.6] * len(st.session_state.stat_ids) + [1.2, 1], vertical_alignment="center")
-                for i, stat_id in enumerate(st.session_state.stat_ids):
-                    stat_cols[2 * i].selectbox("Stat", HITTER_STATS, key=f"stat_{stat_id}", label_visibility="collapsed")
-                    stat_cols[2 * i + 1].button("✕", key=f"remove_{stat_id}", on_click=remove_stat, args=(stat_id,))
-                stat_cols[-2].button("+ Add", on_click=add_stat)
-                num_pa = st.number_input("Last plate appearances", min_value=1, value=40)
+            num_pa = what_to_show_card("Last plate appearances", 40)
 
-        with st.container(border=True):
-            st.subheader("3. Game situation")
-            season_type = st.radio("Season type", ["Regular season", "Playoffs"], horizontal=True)
-            st.divider()
-
-            bases_col, situation_col = st.columns([1.3, 1], gap="large")
-
-            with bases_col:
-                st.markdown("**Runners on base**")
-                diamond_col, combo_col = st.columns([1.2, 1])
-                with diamond_col:
-                    top = st.columns(3)
-                    mid = st.columns(3)
-                    bot = st.columns(3)
-                    for col, base in ((top[1], "2B"), (mid[0], "3B"), (mid[2], "1B")):
-                        col.button(
-                            BASE_NAMES[base],
-                            key=f"base_{base}",
-                            type="primary" if base in st.session_state.base_pending else "secondary",
-                            on_click=toggle_base,
-                            args=(base,),
-                            use_container_width=True
-                        )
-                    bot[1].button("Home", key="base_home", disabled=True, use_container_width=True)
-                    st.button("Add combination", on_click=add_combo)
-                with combo_col:
-                    st.caption("Selected")
-                    for i, combo in enumerate(st.session_state.base_combos):
-                        st.button(f"{combo_label(combo)} ✕", key=f"combo_{i}", on_click=remove_combo, args=(i,), use_container_width=True)
-
-            with situation_col:
-                outs = st.pills("Outs", OUTS_OPTIONS, selection_mode="multi", default=["2"])
-                inning = st.pills("Inning", INNING_OPTIONS, selection_mode="multi")
-                count_top = st.pills("Count", COUNT_OPTIONS[:6], selection_mode="multi", key="count_top")
-                count_bottom = st.pills("Count bottom", COUNT_OPTIONS[6:], selection_mode="multi", key="count_bottom", label_visibility="collapsed")
-                count = count_top + count_bottom
+        season_type, outs, inning, count = game_situation_card()
 
         with st.container(border=True):
             st.subheader("4. Pitcher faced")
